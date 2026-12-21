@@ -8,6 +8,7 @@ Interactive, beginner-friendly visual lab covering **applied product experimenta
 
 | Folder | What You Learn |
 |---|---|
+| [`00_start_here_plain_english_glossary/`](00_start_here_plain_english_glossary/README.md) | **Start Here!** Every single term & acronym explained in plain English with everyday examples |
 | [`01_ab_testing_and_power/`](01_ab_testing_and_power/README.md) | Hypotheses, MDE, Power Calculation, Sample Size, SRM Check, Peeking Problem |
 | [`02_metrics_guardrails_and_cuped/`](02_metrics_guardrails_and_cuped/README.md) | North Star vs Secondary vs Guardrail Metrics, Ship/Hold Rules, CUPED Variance Reduction |
 | [`03_quasi_experiments_did_and_psm/`](03_quasi_experiments_did_and_psm/README.md) | Correlation vs Causation, Difference-in-Differences (DiD), Parallel Trends, Propensity Score Matching (PSM) |

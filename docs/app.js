@@ -7,6 +7,46 @@ if (t) {
   });
 }
 
+// --- 0. Plain-English Glossary (Searchable & Categorized) ---
+let glossCat = 'Core A/B';
+const GLOSSARY = [
+  { cat: 'Core A/B', term: 'Control vs Treatment', what: 'Control = current version (A). Treatment = new change you are testing (B).', ex: 'Old gray "Buy" button vs new green "Buy" button.' },
+  { cat: 'Core A/B', term: 'Randomization', what: 'Flipping a fair coin to put each user into A or B so both groups match on average.', ex: 'Balances big spenders, mobile users, and night owls equally.' },
+  { cat: 'Core A/B', term: 'Counterfactual', what: '"What would have happened if we had NOT launched this change?"', ex: 'The Control group plays the role of that alternate world.' },
+  { cat: 'Core A/B', term: 'Confounder', what: 'A hidden third factor causing two things to move together falsely.', ex: 'Ice cream sales & drowning both rise in summer (heat is the confounder).' },
+  { cat: 'Core A/B', term: 'ATE (Avg Treatment Effect)', what: 'The average causal lift across all users in the experiment.', ex: 'New button lifted conversion by +1.2% on average.' },
+  { cat: 'Core A/B', term: 'ITT vs TOT', what: 'ITT compares everyone originally assigned (fair!). TOT checks only those who actually used it.', ex: 'Keep everyone in your A/B math even if they ignored the feature.' },
+  { cat: 'Planning & Safety', term: 'Baseline (p₀) & MDE', what: 'p₀ = current rate before testing. MDE = smallest lift worth shipping.', ex: 'Currently 10% buy; care only if we reach at least 11% (+1pp MDE).' },
+  { cat: 'Planning & Safety', term: 'Alpha (α) & Power (1−β)', what: 'α = chance of a false alarm (usually 5%). Power = chance of catching a real win (80%).', ex: 'Higher power or smaller MDE needs more users.' },
+  { cat: 'Planning & Safety', term: 'SRM (Sample Ratio Mismatch)', what: '50/50 split accidentally sent skewed counts (like 53% vs 47%).', ex: 'STOP! Usually a tracking bug, bot filter mismatch, or crash.' },
+  { cat: 'Planning & Safety', term: 'A/A Test & Peeking', what: 'A/A compares old vs old to test tooling. Peeking daily inflates fake wins from 5% to 25%+!', ex: 'Wait until your planned end date (or use sequential mSPRT).' },
+  { cat: 'Planning & Safety', term: 'Guardrail Metric', what: 'A "do not break this!" safety metric monitored alongside your main goal.', ex: 'Do not ship a +2% sales lift if app crashes or load time spikes.' },
+  { cat: 'Planning & Safety', term: 'Novelty & Winner’s Curse', what: 'Novelty = shiny new clicks that fade. Winner’s Curse = first big win is often lucky/inflated.', ex: 'Use a small long-term holdout to verify lasting impact.' },
+  { cat: 'Causal & Speed-Up', term: 'CUPED', what: 'Subtracts each user’s pre-test habit noise so real lift stands out faster.', ex: 'If correlation ρ=0.7, you need ~49% fewer users (2× faster!).' },
+  { cat: 'Causal & Speed-Up', term: 'DiD & Parallel Trends', what: 'Treated jump minus Control jump. Assumes both moved at the same pace before launch.', ex: 'Chicago growth minus Detroit growth after a Chicago billboard.' },
+  { cat: 'Causal & Speed-Up', term: 'Synthetic Control', what: 'Blends several unchanged cities into a custom "fake twin" matching pre-launch data.', ex: '0.5 × Austin + 0.5 × Denver tracks your target city.' },
+  { cat: 'Causal & Speed-Up', term: 'Propensity Score & SMD', what: 'Matches each opted-in user with a look-alike non-user. SMD < 0.10 confirms fair match.', ex: 'Compares power shopper vs power shopper (no self-selection bias).' },
+  { cat: 'Causal & Speed-Up', term: 'RDD & IV', what: 'RDD compares just above/below a strict cutoff. IV uses a random outside nudge.', ex: 'Credit score 700 (approved) vs 699 (denied) are nearly identical.' },
+  { cat: 'Causal & Speed-Up', term: 'DoubleML & DAG Traps', what: 'DoubleML cleans messy confounders with ML. Never condition on Mediators or Colliders!', ex: 'Filtering on a shared outcome (Collider) creates fake links.' },
+  { cat: 'Bandits & Stats', term: 'Multi-Armed Bandit (MAB)', what: 'Automatically sends more traffic to winning options in real time.', ex: 'Like slot machines: quickly stop putting coins in bad ones.' },
+  { cat: 'Bandits & Stats', term: 'Explore vs Exploit / Regret', what: 'Explore = try uncertain options; Exploit = pick best so far; Regret = missed wins.', ex: 'Try a new restaurant (explore) vs your favorite spot (exploit).' },
+  { cat: 'Bandits & Stats', term: 'IPW (Weighting)', what: 'Re-weights users by 1 / probability assigned to fix biased p-values.', ex: 'Required to measure causal lift fairly from bandit logs.' },
+  { cat: 'Bandits & Stats', term: 'Switchback Test', what: 'Flips the whole city ON and OFF across time blocks to avoid spillover.', ex: 'Used by Uber/DoorDash where riders affect nearby drivers.' },
+  { cat: 'Bandits & Stats', term: 'HTE / Uplift', what: 'Checking if a change helps one subgroup (+4%) while hurting another (−2%).', ex: 'A single overall average can hide opposing user effects.' },
+  { cat: 'Bandits & Stats', term: 'Bonferroni / BH / mSPRT', what: 'Math guardrails protecting you when checking many metrics or peeking early.', ex: 'Stops luck from masquerading as a real win.' },
+];
+const GLOSS_CATS = ['All', 'Core A/B', 'Planning & Safety', 'Causal & Speed-Up', 'Bandits & Stats'];
+function renderGlossary() {
+  const q = (document.getElementById('glossSearch').value || '').trim().toLowerCase();
+  document.getElementById('glossTabs').innerHTML = GLOSS_CATS.map((c) => `<button type="button" class="seg-btn ${c === glossCat ? 'active' : ''}" data-c="${c}">${c}</button>`).join('');
+  document.getElementById('glossTabs').querySelectorAll('.seg-btn').forEach((b) => b.addEventListener('click', () => { glossCat = b.dataset.c; renderGlossary(); }));
+  const items = GLOSSARY.filter((g) => (glossCat === 'All' || g.cat === glossCat) && (!q || g.term.toLowerCase().includes(q) || g.what.toLowerCase().includes(q) || g.ex.toLowerCase().includes(q)));
+  document.getElementById('glossGrid').innerHTML = items.length
+    ? items.map((g) => `<div class="card why-card"><strong>${g.term}</strong><div>${g.what}</div><div style="margin-top:4px;color:var(--muted);font-size:11.8px;"><em>Example:</em> ${g.ex}</div></div>`).join('')
+    : '<div class="card">No matching terms — try clearing the search box!</div>';
+}
+document.getElementById('glossSearch').addEventListener('input', renderGlossary);
+
 // --- 0. Causal Method Picker ---
 let methodId = 'ab';
 const METHODS = [
@@ -304,6 +344,7 @@ function renderAdv() {
 // --- 8. Guides & Python Source Grid ---
 const BASE = 'https://github.com/amirthaganeshp/experimentation-causal-inference-lab/tree/main';
 document.getElementById('modGrid').innerHTML = [
+  ['00_start_here_plain_english_glossary ↗', 'Start Here! Zero-jargon glossary with everyday examples for every term', `${BASE}/00_start_here_plain_english_glossary`],
   ['01_ab_testing_and_power ↗', 'Hypotheses, MDE, sample size formula, SRM & peeking problem', `${BASE}/01_ab_testing_and_power`],
   ['02_metrics_guardrails_and_cuped ↗', 'North Star vs guardrails, Ship/Hold rules & CUPED derivation', `${BASE}/02_metrics_guardrails_and_cuped`],
   ['03_quasi_experiments_did_and_psm ↗', 'DiD parallel trends, Propensity Score Matching & method picker', `${BASE}/03_quasi_experiments_did_and_psm`],
@@ -312,6 +353,7 @@ document.getElementById('modGrid').innerHTML = [
   ['src/exp_lab/core.py ↗', 'Pure-Python functions for sample size, SRM, CUPED, DiD & PSM', `${BASE}/src/exp_lab`],
 ].map(([n, d, url]) => `<a class="card" href="${url}" target="_blank" rel="noopener"><strong>${n}</strong><span>${d}</span></a>`).join('');
 
+renderGlossary();
 renderMethods();
 renderPower();
 renderSrm();
