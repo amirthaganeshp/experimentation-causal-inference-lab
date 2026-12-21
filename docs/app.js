@@ -207,12 +207,108 @@ function renderPsm() {
     : '<strong style="color:var(--accent-2)">Matched ATT = +$9 (Clean!)</strong> — compares look-alike Treated &amp; Control users with SMD &lt; 0.10.';
 }
 
-// --- 6. Guides & Python Source Grid ---
+// --- 6. Multi-Armed Bandits (MAB) Live Traffic & Regret Simulator ---
+let mabAlgo = 'thompson';
+const MAB_TRUE = [0.04, 0.07, 0.10]; // A, B, C
+const MAB_NAMES = ['Variant A (4%)', 'Variant B (7%)', 'Variant C (10%)'];
+let mabPulls = [0, 0, 0];
+let mabWins = [0, 0, 0];
+const MAB_INFO = {
+  eps: { lbl: 'ε-Greedy (10%)', desc: 'Exploits current winner <strong>90%</strong> of the time; randomly explores <strong>10%</strong>.' },
+  thompson: { lbl: 'Thompson Sampling', desc: 'Draws from Bayesian Beta posteriors — naturally balances <strong>explore &amp; exploit</strong>!' },
+  ucb: { lbl: 'UCB', desc: 'Picks highest <code>mean + uncertainty bonus</code> (bonus shrinks as traffic grows).' },
+  contextual: { lbl: 'Contextual Bandits', desc: 'Uses user features (device, geo, history) to personalize the best variant per user.' },
+};
+function sampleNormalApprox() {
+  return (Math.random() + Math.random() + Math.random() + Math.random() - 2) * 1.15;
+}
+function pickMabArm() {
+  if (mabAlgo === 'eps') {
+    if (Math.random() < 0.10) return Math.floor(Math.random() * 3);
+    const rates = [0, 1, 2].map((i) => (mabPulls[i] ? mabWins[i] / mabPulls[i] : 0.5));
+    return rates.indexOf(Math.max(...rates));
+  }
+  if (mabAlgo === 'ucb') {
+    const tot = mabPulls.reduce((a, b) => a + b, 0) + 1;
+    const scores = [0, 1, 2].map((i) => {
+      if (!mabPulls[i]) return 999;
+      return mabWins[i] / mabPulls[i] + Math.sqrt((1.2 * Math.log(tot)) / mabPulls[i]);
+    });
+    return scores.indexOf(Math.max(...scores));
+  }
+  // Thompson (approx Beta via mean + sd*Z) & Contextual demo
+  const samples = [0, 1, 2].map((i) => {
+    const a = 1 + mabWins[i];
+    const b = 1 + (mabPulls[i] - mabWins[i]);
+    const mu = a / (a + b);
+    const sd = Math.sqrt((a * b) / (((a + b) ** 2) * (a + b + 1)));
+    return mu + sd * sampleNormalApprox();
+  });
+  return samples.indexOf(Math.max(...samples));
+}
+function simMab(n) {
+  for (let i = 0; i < n; i++) {
+    const arm = pickMabArm();
+    mabPulls[arm] += 1;
+    if (Math.random() < MAB_TRUE[arm]) mabWins[arm] += 1;
+  }
+  renderMab();
+}
+function resetMab() { mabPulls = [0, 0, 0]; mabWins = [0, 0, 0]; simMab(30); }
+function renderMab() {
+  document.getElementById('mabTabs').innerHTML = Object.entries(MAB_INFO).map(([id, o]) => `<button type="button" class="seg-btn ${id === mabAlgo ? 'active' : ''}" data-id="${id}">${o.lbl}</button>`).join('');
+  document.getElementById('mabTabs').querySelectorAll('.seg-btn').forEach((b) => b.addEventListener('click', () => { mabAlgo = b.dataset.id; resetMab(); }));
+  const total = mabPulls.reduce((a, b) => a + b, 0) || 1;
+  const totalWins = mabWins.reduce((a, b) => a + b, 0);
+  const abExpected = total * ((0.04 + 0.07 + 0.10) / 3);
+  const colors = ['#94a3b8', '#38bdf8', '#34d399'];
+  const bars = [0, 1, 2].map((i) => {
+    const share = mabPulls[i] / total;
+    const bw = Math.max(4, share * 230);
+    const y = 34 + i * 38;
+    const obs = mabPulls[i] ? (mabWins[i] / mabPulls[i]) * 100 : 0;
+    return `<text x="16" y="${y + 16}" fill="var(--text)" font-size="10.5" font-weight="700">${MAB_NAMES[i]}</text><rect x="120" y="${y}" width="${bw.toFixed(1)}" height="24" rx="5" fill="${colors[i]}" opacity="0.88"/><text x="${(126 + bw).toFixed(1)}" y="${y + 16}" fill="var(--text)" font-size="10">${(share * 100).toFixed(0)}% traffic (${mabPulls[i]} · obs ${obs.toFixed(1)}%)</text>`;
+  }).join('');
+  document.getElementById('mabSvg').innerHTML = `<svg viewBox="0 0 430 156"><text x="215" y="18" text-anchor="middle" fill="#38bdf8" font-size="10.5" font-weight="700">Live Traffic Split (${total} total users)</text>${bars}</svg>`;
+  document.getElementById('mabCards').innerHTML = [
+    ['card why-card', MAB_INFO[mabAlgo].lbl, MAB_INFO[mabAlgo].desc],
+    ['card ok-card', 'Conversions vs Fixed A/B', `Bandit got <strong>${totalWins}</strong> conversions vs ~<strong>${abExpected.toFixed(1)}</strong> expected with equal 33/33/33 split!`],
+    ['card warn-card', 'Causal Caveat', 'Adaptive weights bias naive p-values. Use <strong>IPW (Inverse Probability Weighting)</strong> with logged assignment odds.'],
+  ].map(([cls, h, b]) => `<div class="${cls}"><strong>${h}</strong><span>${b}</span></div>`).join('');
+}
+document.getElementById('mabStepBtn').addEventListener('click', () => simMab(25));
+document.getElementById('mabRunBtn').addEventListener('click', () => simMab(200));
+document.getElementById('mabResetBtn').addEventListener('click', resetMab);
+
+// --- 7. Advanced Causal Methods & DAG Traps ---
+let advId = 'synth';
+const ADV_METHODS = [
+  { id: 'synth', lbl: 'Synthetic Control', problem: 'A policy/campaign hit just <strong>1 city or store</strong> (no single good match).', how: 'Builds a <strong>weighted blend</strong> of untreated donor cities so their pre-launch trend matches the treated city.', watch: 'Check pre-period fit error (RMSE) and run placebo tests on untreated cities.' },
+  { id: 'rdd', lbl: 'RDD (Cutoff)', problem: 'Treatment triggers strictly at a sharp threshold (e.g., credit score ≥ 700).', how: 'Compares people <strong>just above (701)</strong> vs <strong>just below (699)</strong> — virtually identical except for treatment!', watch: 'Check for gaming/bunching right at the cutoff line.' },
+  { id: 'iv', lbl: 'Instrumental Variables (IV)', problem: 'Hidden confounders exist, making simple comparisons biased.', how: 'Uses an <strong>external random nudge</strong> (instrument) that affects treatment but has NO direct arrow to outcome.', watch: 'Must satisfy Relevance (strong first stage) &amp; Exclusion Restriction.' },
+  { id: 'dml', lbl: 'DoubleML', problem: 'High-dimensional observational data with many nonlinear confounders <code>X</code>.', how: 'Uses flexible ML models to predict &amp; residualize BOTH treatment and outcome with <strong>cross-fitting</strong>.', watch: 'Still requires no unmeasured confounders!' },
+  { id: 'net', lbl: 'Switchbacks & Network Effects', problem: 'Marketplaces/social apps violate independence (treating one user shifts prices/supply for neighbors).', how: 'Use <strong>Cluster/Geo randomization</strong> or <strong>Switchback tests</strong> alternating ON/OFF time windows.', watch: 'Add cooldown/washout gaps between switchback windows.' },
+  { id: 'dag', lbl: 'DAG Traps & Long-Term', problem: 'Accidentally controlling for the wrong column creates fake correlations!', how: '<strong>DO control</strong> Confounders (<code>X→T, X→Y</code>). <strong>DO NOT</strong> control Mediators (<code>T→M→Y</code>) or Colliders (<code>T→C←Y</code>)!', watch: 'Use small <strong>Holdouts</strong> to catch Novelty Effects &amp; Winner’s Curse; correct HTE slicing for multiple testing.' },
+];
+function renderAdv() {
+  document.getElementById('advTabs').innerHTML = ADV_METHODS.map((a) => `<button type="button" class="seg-btn ${a.id === advId ? 'active' : ''}" data-id="${a.id}">${a.lbl}</button>`).join('');
+  document.getElementById('advTabs').querySelectorAll('.seg-btn').forEach((b) => b.addEventListener('click', () => { advId = b.dataset.id; renderAdv(); }));
+  const cur = ADV_METHODS.find((a) => a.id === advId);
+  document.getElementById('advCards').innerHTML = [
+    ['card', 'When You Need It', cur.problem],
+    ['card ok-card', 'How It Works', cur.how],
+    ['card warn-card', 'Watch Out For', cur.watch],
+  ].map(([cls, h, b]) => `<div class="${cls}"><strong>${h}</strong><span>${b}</span></div>`).join('');
+}
+
+// --- 8. Guides & Python Source Grid ---
 const BASE = 'https://github.com/amirthaganeshp/experimentation-causal-inference-lab/tree/main';
 document.getElementById('modGrid').innerHTML = [
   ['01_ab_testing_and_power ↗', 'Hypotheses, MDE, sample size formula, SRM & peeking problem', `${BASE}/01_ab_testing_and_power`],
   ['02_metrics_guardrails_and_cuped ↗', 'North Star vs guardrails, Ship/Hold rules & CUPED derivation', `${BASE}/02_metrics_guardrails_and_cuped`],
   ['03_quasi_experiments_did_and_psm ↗', 'DiD parallel trends, Propensity Score Matching & method picker', `${BASE}/03_quasi_experiments_did_and_psm`],
+  ['04_multi_armed_bandits_and_sequential ↗', 'MAB (ε-Greedy, Thompson, UCB, Contextual), IPW & mSPRT', `${BASE}/04_multi_armed_bandits_and_sequential`],
+  ['05_advanced_causal_methods_and_pitfalls ↗', '8-Step Checklist, Synthetic Control, RDD, IV, DoubleML & DAGs', `${BASE}/05_advanced_causal_methods_and_pitfalls`],
   ['src/exp_lab/core.py ↗', 'Pure-Python functions for sample size, SRM, CUPED, DiD & PSM', `${BASE}/src/exp_lab`],
 ].map(([n, d, url]) => `<a class="card" href="${url}" target="_blank" rel="noopener"><strong>${n}</strong><span>${d}</span></a>`).join('');
 
@@ -222,3 +318,5 @@ renderSrm();
 renderCuped();
 renderDid();
 renderPsm();
+resetMab();
+renderAdv();

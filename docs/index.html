@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=20261220a">
+  <link rel="stylesheet" href="style.css?v=20261220b">
   <script>try{var s=localStorage.getItem('theme');if(s)document.documentElement.setAttribute('data-theme',s);}catch(e){}</script>
 </head>
 <body>
@@ -34,20 +34,41 @@
         Hands-on visual lab for Product &amp; Senior Data Science interviews: size your A/B tests with <strong>Power &amp; MDE</strong>, catch broken splits with <strong>SRM</strong>, protect UX with <strong>Guardrail Metrics</strong>, run tests ~2× faster with <strong>CUPED</strong>, and infer causation without randomization using <strong>DiD</strong> &amp; <strong>Propensity Score Matching</strong>.
       </p>
       <div class="chap-pills">
-        <a href="#chMethods">0. Causal Method Picker</a>
+        <a href="#chFlow">0A. 8-Step Flowchart</a>
+        <a href="#chMethods">0B. A/B vs Causal Picker</a>
         <a href="#chPower">1. Power &amp; Sample Size</a>
-        <a href="#chGuard">2. Guardrails &amp; SRM Check</a>
-        <a href="#chCuped">3. CUPED Variance Reduction</a>
-        <a href="#chDid">4. Difference-in-Differences</a>
-        <a href="#chPsm">5. Propensity Score Matching</a>
-        <a href="#chMods">6. Guides &amp; Code</a>
+        <a href="#chGuard">2. Guardrails &amp; SRM</a>
+        <a href="#chCuped">3. CUPED</a>
+        <a href="#chDid">4. DiD &amp; 5. PSM</a>
+        <a href="#chMab">6. Multi-Armed Bandits</a>
+        <a href="#chAdv">7. Advanced Causal &amp; DAGs</a>
+        <a href="#chMods">8. Guides &amp; Code</a>
       </div>
+    </section>
+
+    <section id="chFlow" class="panel section">
+      <div class="sec-head">
+        <h2>0A. A/B Testing &amp; Causal Experimentation — 8-Step Workflow Checklist</h2>
+        <p>From clear hypothesis and metric spec → pre-launch SRM &amp; A/A checks → ITT analysis, sequential corrections &amp; rollout decision.</p>
+      </div>
+      <img class="flow-img" src="assets/ab_testing_flowchart.jpg" alt="A/B Testing and Causal Experimentation 8-Step Checklist Flowchart">
     </section>
 
     <section id="chMethods" class="panel section">
       <div class="sec-head">
-        <h2>0. Causal Inference Method Picker: Which Tool Should You Use?</h2>
-        <p>Click any method below to see its everyday analogy, key assumption, and when Product/DS teams use it.</p>
+        <h2>0B. How They Fit Together: A/B Testing vs Quasi-Experiments</h2>
+        <p>Compare active randomization against observational causal inference, then click any method below to inspect its assumption &amp; use case.</p>
+      </div>
+      <div class="table-wrap" style="margin-bottom:12px;">
+        <table class="cheat-table">
+          <thead><tr><th>Dimension</th><th>A/B Testing (Online Controlled Experiments)</th><th>Quasi-Experiments &amp; Observational Causal Inference</th></tr></thead>
+          <tbody>
+            <tr><td><strong>Core Mechanism</strong></td><td>Active random assignment into Control &amp; Treatment</td><td>Statistical adjustments on historical/natural data to mimic control</td></tr>
+            <tr><td><strong>Confounders</strong></td><td>Eliminated in expectation through randomization</td><td>Must be explicitly modeled, blocked, or controlled via domain knowledge</td></tr>
+            <tr><td><strong>Best Used For</strong></td><td>UI changes, ranking algorithms, pricing tests, checkout flows</td><td>Macro marketing campaigns, policy changes, outages, non-randomizable features</td></tr>
+            <tr><td><strong>Primary Challenge</strong></td><td>Sample size, novelty effects, network interference</td><td>Unobserved confounders, selection bias, strong structural assumptions</td></tr>
+          </tbody>
+        </table>
       </div>
       <div id="methodTabs" class="seg-buttons" style="margin-bottom:10px;"></div>
       <div id="methodCards" class="card-grid-3"></div>
@@ -150,9 +171,48 @@
       </div>
     </section>
 
+    <section id="chMab" class="panel section">
+      <div class="sec-head row-between">
+        <div>
+          <h2>6. Multi-Armed Bandits (MAB) vs Traditional A/B Testing</h2>
+          <p>Bandits shift traffic toward the winner in real time (<strong>low regret</strong>). Compare <strong>ε-Greedy, Thompson Sampling, UCB &amp; Contextual Bandits</strong>! <em>(True rates: A = 4%, B = 7%, C = 10%.)</em></p>
+        </div>
+        <div id="mabTabs" class="seg-buttons"></div>
+      </div>
+      <div class="inline-controls">
+        <button id="mabStepBtn" type="button" class="mini-btn">Simulate +25 Users</button>
+        <button id="mabRunBtn" type="button" class="mini-btn">Simulate +200 Users</button>
+        <button id="mabResetBtn" type="button" class="mini-btn secondary">Reset</button>
+      </div>
+      <div class="two-col">
+        <div id="mabSvg" class="chart-wrap"></div>
+        <div id="mabCards" class="card-grid"></div>
+      </div>
+      <div class="table-wrap">
+        <table class="cheat-table">
+          <thead><tr><th>Dimension</th><th>Traditional A/B Testing</th><th>Multi-Armed Bandits (MAB)</th></tr></thead>
+          <tbody>
+            <tr><td><strong>Traffic Allocation</strong></td><td>Fixed (e.g., 50% Control / 50% Treatment)</td><td>Adaptive — shifts traffic to winning variants over time</td></tr>
+            <tr><td><strong>Primary Goal</strong></td><td>Statistical inference (exact lift &amp; p-value)</td><td>Regret minimization (maximize conversions *during* test)</td></tr>
+            <tr><td><strong>Opportunity Cost</strong></td><td>High (losers keep getting 50% traffic)</td><td>Low (losers quickly starved of traffic)</td></tr>
+            <tr><td><strong>Causal Caveat</strong></td><td>Unbiased p-values &amp; CIs out of the box</td><td><strong>Biased p-values!</strong> Needs <strong>IPW</strong> using logged probabilities</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="chAdv" class="panel section">
+      <div class="sec-head">
+        <h2>7. When Standard A/B Tests Break — Advanced Causal Methods &amp; DAGs</h2>
+        <p>Click any scenario to see the right causal tool, core idea, and common pitfalls (Synthetic Control, RDD, IV, DoubleML, Switchbacks, HTE/Holdouts &amp; DAG traps).</p>
+      </div>
+      <div id="advTabs" class="seg-buttons" style="margin-bottom:10px;"></div>
+      <div id="advCards" class="card-grid-3"></div>
+    </section>
+
     <section id="chMods" class="panel section">
       <div class="sec-head">
-        <h2>6. Markdown Guides &amp; Pure-Python Code</h2>
+        <h2>8. Markdown Guides &amp; Pure-Python Code</h2>
         <p>Click any module to open it directly on GitHub.</p>
       </div>
       <div id="modGrid" class="card-grid"></div>
@@ -162,6 +222,6 @@
   <footer class="wrap footer">
     <span>Built from <a href="https://github.com/amirthaganeshp/experimentation-causal-inference-lab" target="_blank" rel="noopener">experimentation-causal-inference-lab</a> · Amirtha Ganesh Pugazhendhi</span>
   </footer>
-  <script src="app.js?v=20261220a" defer></script>
+  <script src="app.js?v=20261220b" defer></script>
 </body>
 </html>
