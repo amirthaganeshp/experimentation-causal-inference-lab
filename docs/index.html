@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Experimentation &amp; Causal Inference Visual Lab | A/B Testing, CUPED, DiD &amp; PSM</title>
+  <meta name="description" content="Interactive visual lab for Applied Experimentation & Causal Inference: Power Calculator, Guardrail Metrics, SRM Check, CUPED Variance Reduction, Difference-in-Differences (DiD), and Propensity Score Matching (PSM).">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css?v=20261220a">
+  <script>try{var s=localStorage.getItem('theme');if(s)document.documentElement.setAttribute('data-theme',s);}catch(e){}</script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="wrap topbar-in">
+      <div class="brand-group">
+        <a class="back-link" href="https://amirthaganeshp.github.io/">← Portfolio</a>
+        <span class="sep">/</span>
+        <span class="brand-title">Experimentation &amp; Causal Inference Lab</span>
+      </div>
+      <div class="top-actions">
+        <a class="btn-outline" href="https://github.com/amirthaganeshp/experimentation-causal-inference-lab" target="_blank" rel="noopener">GitHub Repo →</a>
+        <button id="themeToggle" class="icon-btn" type="button" aria-label="Toggle theme">◐</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="hero">
+      <p class="eyebrow">A/B Testing · Power Calc · Guardrails &amp; SRM · CUPED · DiD · Propensity Matching</p>
+      <h1>Experimentation, Causal Inference &amp; A/B Testing</h1>
+      <p class="lead">
+        Hands-on visual lab for Product &amp; Senior Data Science interviews: size your A/B tests with <strong>Power &amp; MDE</strong>, catch broken splits with <strong>SRM</strong>, protect UX with <strong>Guardrail Metrics</strong>, run tests ~2× faster with <strong>CUPED</strong>, and infer causation without randomization using <strong>DiD</strong> &amp; <strong>Propensity Score Matching</strong>.
+      </p>
+      <div class="chap-pills">
+        <a href="#chMethods">0. Causal Method Picker</a>
+        <a href="#chPower">1. Power &amp; Sample Size</a>
+        <a href="#chGuard">2. Guardrails &amp; SRM Check</a>
+        <a href="#chCuped">3. CUPED Variance Reduction</a>
+        <a href="#chDid">4. Difference-in-Differences</a>
+        <a href="#chPsm">5. Propensity Score Matching</a>
+        <a href="#chMods">6. Guides &amp; Code</a>
+      </div>
+    </section>
+
+    <section id="chMethods" class="panel section">
+      <div class="sec-head">
+        <h2>0. Causal Inference Method Picker: Which Tool Should You Use?</h2>
+        <p>Click any method below to see its everyday analogy, key assumption, and when Product/DS teams use it.</p>
+      </div>
+      <div id="methodTabs" class="seg-buttons" style="margin-bottom:10px;"></div>
+      <div id="methodCards" class="card-grid-3"></div>
+    </section>
+
+    <section id="chPower" class="panel section">
+      <div class="sec-head">
+        <h2>1. Live Power &amp; Sample Size Calculator (Two-Proportion Z-Test)</h2>
+        <p>Cutting MDE in half requires <strong>~4× more users</strong>! Slide baseline conversion, target lift (MDE), α, and power to see exact sample size &amp; runtime.</p>
+      </div>
+      <div class="inline-controls">
+        <label>Baseline p₀: <strong id="pwBaseVal">10%</strong> <input id="pwBase" type="range" min="2" max="40" step="1" value="10"></label>
+        <label>MDE (abs pp): <strong id="pwMdeVal">+1.5pp</strong> <input id="pwMde" type="range" min="0.5" max="5.0" step="0.5" value="1.5"></label>
+        <label>α (False Pos):
+          <select id="pwAlpha">
+            <option value="0.10">0.10</option>
+            <option value="0.05" selected>0.05</option>
+            <option value="0.01">0.01</option>
+          </select>
+        </label>
+        <label>Power (1−β):
+          <select id="pwPower">
+            <option value="0.80" selected>80%</option>
+            <option value="0.90">90%</option>
+            <option value="0.95">95%</option>
+          </select>
+        </label>
+        <label>Daily Users: <strong id="pwTrafficVal">10,000</strong> <input id="pwTraffic" type="range" min="2000" max="50000" step="2000" value="10000"></label>
+      </div>
+      <div class="two-col">
+        <div id="pwSvg" class="chart-wrap"></div>
+        <div id="pwCards" class="card-grid"></div>
+      </div>
+    </section>
+
+    <section id="chGuard" class="section two-col">
+      <div class="panel">
+        <div class="sec-head">
+          <h2>2A. Guardrail Metrics &amp; Ship Decision</h2>
+          <p>Toggle simulated regressions to see how Product DS teams make <strong>SHIP / HOLD / DEBUG</strong> calls (never trust revenue alone!).</p>
+        </div>
+        <div class="inline-controls">
+          <label><input id="grLat" type="checkbox"> p95 Latency +18% (bad)</label>
+          <label><input id="grCrash" type="checkbox"> Crash Rate +0.4% (bad)</label>
+          <label><input id="grLiftNeg" type="checkbox"> Primary Lift Flat (p=0.31)</label>
+        </div>
+        <div id="grOut" class="card-grid"></div>
+      </div>
+
+      <div class="panel">
+        <div class="sec-head">
+          <h2>2B. Sample Ratio Mismatch (SRM) Check</h2>
+          <p>Check <strong>SRM first!</strong> If a 50/50 split delivers skewed traffic (<code>p &lt; 0.001</code>), stop and debug logging/bots before reading lift.</p>
+        </div>
+        <div class="inline-controls">
+          <label>Control n: <strong id="srmCVal">5,000</strong> <input id="srmC" type="range" min="4500" max="5500" step="25" value="5000"></label>
+          <label>Treatment n: <strong id="srmTVal">5,000</strong> <input id="srmT" type="range" min="4500" max="5500" step="25" value="5000"></label>
+        </div>
+        <div id="srmOut" class="card"></div>
+      </div>
+    </section>
+
+    <section id="chCuped" class="panel section">
+      <div class="sec-head">
+        <h2>3. CUPED Variance Reduction Simulator (Run Tests Faster!)</h2>
+        <p>Using pre-experiment covariate <code>X</code> correlated with outcome <code>Y</code> shrinks variance by <strong><code>ρ²</code></strong>: <code>Var(Y_cuped) = (1 − ρ²)·Var(Y)</code>.</p>
+      </div>
+      <div class="inline-controls">
+        <label>Pre/Post Correlation (ρ): <strong id="cupRhoVal">0.65</strong> <input id="cupRho" type="range" min="0" max="0.9" step="0.05" value="0.65"></label>
+      </div>
+      <div class="two-col">
+        <div id="cupSvg" class="chart-wrap"></div>
+        <div id="cupCards" class="card-grid"></div>
+      </div>
+    </section>
+
+    <section id="chDid" class="section two-col">
+      <div class="panel">
+        <div class="sec-head row-between">
+          <div>
+            <h2>4. Difference-in-Differences (DiD)</h2>
+            <p><code>τ = (T_post − T_pre) − (C_post − C_pre)</code>. Toggle <strong>Parallel Trends</strong> to see when DiD works vs when it lies!</p>
+          </div>
+          <div id="didTabs" class="seg-buttons"></div>
+        </div>
+        <div id="didSvg" class="chart-wrap"></div>
+        <div id="didMeta" class="meta-bar"></div>
+      </div>
+
+      <div class="panel">
+        <div class="sec-head row-between">
+          <div>
+            <h2>5. Propensity Score Matching (PSM)</h2>
+            <p>Compare <strong>Naive</strong> (power users self-select!) vs <strong>Matched PSM</strong> (like-for-like users) to strip out selection bias.</p>
+          </div>
+          <div id="psmTabs" class="seg-buttons"></div>
+        </div>
+        <div id="psmSvg" class="chart-wrap"></div>
+        <div id="psmMeta" class="meta-bar"></div>
+      </div>
+    </section>
+
+    <section id="chMods" class="panel section">
+      <div class="sec-head">
+        <h2>6. Markdown Guides &amp; Pure-Python Code</h2>
+        <p>Click any module to open it directly on GitHub.</p>
+      </div>
+      <div id="modGrid" class="card-grid"></div>
+    </section>
+  </main>
+
+  <footer class="wrap footer">
+    <span>Built from <a href="https://github.com/amirthaganeshp/experimentation-causal-inference-lab" target="_blank" rel="noopener">experimentation-causal-inference-lab</a> · Amirtha Ganesh Pugazhendhi</span>
+  </footer>
+  <script src="app.js?v=20261220a" defer></script>
+</body>
+</html>

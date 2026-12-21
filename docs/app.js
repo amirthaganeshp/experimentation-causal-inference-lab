@@ -1,0 +1,224 @@
+const t = document.getElementById('themeToggle');
+if (t) {
+  t.addEventListener('click', () => {
+    const c = document.documentElement.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
+    document.documentElement.setAttribute('data-theme', c);
+    try { localStorage.setItem('theme', c); } catch (e) {}
+  });
+}
+
+// --- 0. Causal Method Picker ---
+let methodId = 'ab';
+const METHODS = [
+  { id: 'ab', lbl: 'Randomized A/B Test', when: 'You can randomly split users/sessions into Control vs Treatment.', idea: 'Gold standard! Randomization balances BOTH observed and hidden confounders automatically.', assump: 'SUTVA (no spillover between users), SRM passes, fixed horizon / sequential testing.' },
+  { id: 'cuped', lbl: 'A/B + CUPED', when: 'You have pre-experiment metric history X correlated with outcome Y (ρ > 0.3).', idea: 'Subtracts each user’s natural pre-test baseline to shrink noise by ρ² and run tests faster!', assump: 'Covariate X MUST be strictly pre-experiment (never touched by treatment).' },
+  { id: 'did', lbl: 'Difference-in-Differences', when: 'A launch/policy hit 1 region or group at a known time (no random split).', idea: 'Subtracts the Control group’s natural time trend from the Treatment group’s jump.', assump: 'Parallel Trends: both groups would have moved together without the launch.' },
+  { id: 'psm', lbl: 'Propensity Matching (PSM)', when: 'Users self-selected (e.g., opted into loyalty program) and you have rich features X.', idea: 'Pairs each Treated user with a look-alike Control user who had the same odds P(T=1|X).', assump: 'No unobserved confounders + common overlap (SMD < 0.10 after matching).' },
+  { id: 'iv', lbl: 'IV / RDD (Quick Note)', when: 'Hidden confounders exist, OR treatment triggers at a sharp score cutoff.', idea: 'Uses an exogenous nudge (IV) or compares users just above vs below a threshold (RDD).', assump: 'Relevance & exclusion restriction (IV); continuity at cutoff (RDD).' },
+];
+function renderMethods() {
+  document.getElementById('methodTabs').innerHTML = METHODS.map((m) => `<button type="button" class="seg-btn ${m.id === methodId ? 'active' : ''}" data-id="${m.id}">${m.lbl}</button>`).join('');
+  document.getElementById('methodTabs').querySelectorAll('.seg-btn').forEach((b) => b.addEventListener('click', () => { methodId = b.dataset.id; renderMethods(); }));
+  const cur = METHODS.find((m) => m.id === methodId);
+  document.getElementById('methodCards').innerHTML = [
+    ['card why-card', 'When to Use', cur.when],
+    ['card ok-card', 'Plain-English Idea', cur.idea],
+    ['card warn-card', 'Key Assumption to Check', cur.assump],
+  ].map(([cls, h, b]) => `<div class="${cls}"><strong>${h}</strong><span>${b}</span></div>`).join('');
+}
+
+// --- 1. Live Power & Sample Size Calculator ---
+const Z_ALPHA = { '0.10': 1.6449, '0.05': 1.96, '0.01': 2.5758 };
+const Z_POWER = { '0.80': 0.8416, '0.90': 1.2816, '0.95': 1.6449 };
+function calcN(p0, mdeAbs, alphaKey, powerKey) {
+  const p1 = Math.min(0.99, p0 + mdeAbs);
+  const pb = 0.5 * (p0 + p1);
+  const za = Z_ALPHA[alphaKey];
+  const zb = Z_POWER[powerKey];
+  return Math.ceil(((za * Math.sqrt(2 * pb * (1 - pb)) + zb * Math.sqrt(p0 * (1 - p0) + p1 * (1 - p1))) ** 2) / ((p1 - p0) ** 2));
+}
+function renderPower() {
+  const p0Pct = Number(document.getElementById('pwBase').value);
+  const mdePct = Number(document.getElementById('pwMde').value);
+  const alphaKey = document.getElementById('pwAlpha').value;
+  const powerKey = document.getElementById('pwPower').value;
+  const traffic = Number(document.getElementById('pwTraffic').value);
+  document.getElementById('pwBaseVal').textContent = `${p0Pct}%`;
+  document.getElementById('pwMdeVal').textContent = `+${mdePct.toFixed(1)}pp`;
+  document.getElementById('pwTrafficVal').textContent = traffic.toLocaleString();
+
+  const p0 = p0Pct / 100;
+  const nPer = calcN(p0, mdePct / 100, alphaKey, powerKey);
+  const totalN = nPer * 2;
+  const days = Math.max(1, Math.ceil(totalN / traffic));
+
+  const mdes = [0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0];
+  const ns = mdes.map((m) => calcN(p0, m / 100, alphaKey, powerKey));
+  const maxN = Math.max(...ns);
+  const mapX = (m) => 36 + ((m - 0.5) / 4.5) * 340;
+  const mapY = (n) => 136 - (Math.min(n, maxN) / maxN) * 106;
+  const line = mdes.map((m, i) => `${mapX(m).toFixed(1)},${mapY(ns[i]).toFixed(1)}`).join(' ');
+  const curX = mapX(mdePct).toFixed(1);
+  const curY = mapY(nPer).toFixed(1);
+
+  document.getElementById('pwSvg').innerHTML = `
+  <svg viewBox="0 0 400 162">
+    <line x1="36" y1="136" x2="376" y2="136" stroke="var(--border)"/>
+    <line x1="36" y1="24" x2="36" y2="136" stroke="var(--border)"/>
+    <polyline points="${line}" fill="none" stroke="#38bdf8" stroke-width="2.5"/>
+    <circle cx="${curX}" cy="${curY}" r="6" fill="#fb923c" stroke="#0f172a" stroke-width="1.5"/>
+    <text x="44" y="20" fill="#38bdf8" font-size="10" font-weight="700">Sample Size per Variant vs MDE</text>
+    <text x="206" y="154" text-anchor="middle" fill="var(--muted)" font-size="9.5">Minimum Detectable Effect (MDE in percentage points)</text>
+  </svg>`;
+  document.getElementById('pwCards').innerHTML = [
+    ['card why-card', 'Users per Variant (n)', `<strong>${nPer.toLocaleString()}</strong> users`],
+    ['card', 'Total Sample (50/50)', `<strong>${totalN.toLocaleString()}</strong> users`],
+    ['card ok-card', 'Estimated Duration', `<strong>${days} day${days > 1 ? 's' : ''}</strong> (${Math.max(1, Math.ceil(days / 7))} full wk min recommended)`],
+    ['card warn-card', 'Target Conversion (p₁)', `<strong>${(p0Pct + mdePct).toFixed(1)}%</strong> (+${((mdePct / p0Pct) * 100).toFixed(1)}% relative)`],
+  ].map(([cls, k, v]) => `<div class="${cls}"><strong>${k}</strong><span>${v}</span></div>`).join('');
+}
+['pwBase', 'pwMde', 'pwAlpha', 'pwPower', 'pwTraffic'].forEach((id) => document.getElementById(id).addEventListener('input', renderPower));
+
+// --- 2A. Guardrails & Decision ---
+function renderGuardrails() {
+  const latBad = document.getElementById('grLat').checked;
+  const crashBad = document.getElementById('grCrash').checked;
+  const liftFlat = document.getElementById('grLiftNeg').checked;
+  const srmBad = checkSrm().srm;
+  const regressed = [];
+  if (latBad) regressed.push('p95 Latency');
+  if (crashBad) regressed.push('Crash Rate');
+  let verdict = 'SHIP', cls = 'badge-ship', msg = 'Primary metric positive (p=0.01), zero guardrails regressed, SRM healthy.';
+  if (srmBad) { verdict = 'DEBUG_SRM'; cls = 'badge-hold'; msg = 'SRM failed (p < 0.001)! Do NOT read metric lift until traffic split is fixed.'; }
+  else if (regressed.length) { verdict = 'HOLD_GUARDRAIL'; cls = 'badge-hold'; msg = `Hold rollout: ${regressed.join(' & ')} regressed significantly.`; }
+  else if (liftFlat) { verdict = 'INVESTIGATE'; cls = 'badge-warn'; msg = 'Primary metric is flat (p=0.31). Check segments or run longer.'; }
+  document.getElementById('grOut').innerHTML = `
+    <div class="card"><strong>North Star (Conversion)</strong><span>${liftFlat ? '+0.2% (p = 0.31, flat)' : '+2.1% (p = 0.01, sig ✓)'}</span></div>
+    <div class="card"><strong>Guardrails</strong><span>${regressed.length ? `⚠ ${regressed.join(', ')} regressed` : 'All healthy (Latency, Crash, Refund ✓)'}</span></div>
+    <div class="card"><strong>Final Verdict</strong><span class="badge-verdict ${cls}">${verdict}</span><div style="margin-top:6px;color:var(--muted);">${msg}</div></div>`;
+}
+
+// --- 2B. SRM Check ---
+function erfcApprox(x) {
+  const z = Math.abs(x);
+  const t2 = 1 / (1 + 0.5 * z);
+  const r = t2 * Math.exp(-z * z - 1.26551223 + t2 * (1.00002368 + t2 * (0.37409196 + t2 * (0.09678418 + t2 * (-0.18628806 + t2 * (0.27886807 + t2 * (-1.13520398 + t2 * (1.48851587 + t2 * (-0.82215223 + t2 * 0.17087277)))))))));
+  return x >= 0 ? r : 2 - r;
+}
+function checkSrm() {
+  const c = Number(document.getElementById('srmC').value);
+  const tr = Number(document.getElementById('srmT').value);
+  const tot = c + tr;
+  const exp = tot / 2;
+  const chi2 = ((c - exp) ** 2) / exp + ((tr - exp) ** 2) / exp;
+  const p = erfcApprox(Math.sqrt(chi2 / 2));
+  return { c, tr, tot, chi2, p, srm: p < 0.001 };
+}
+function renderSrm() {
+  const res = checkSrm();
+  document.getElementById('srmCVal').textContent = res.c.toLocaleString();
+  document.getElementById('srmTVal').textContent = res.tr.toLocaleString();
+  const pctT = (res.tr / res.tot) * 100;
+  document.getElementById('srmOut').innerHTML = `
+    <strong>Chi-Square = ${res.chi2.toFixed(2)} · p = ${res.p < 0.0001 ? '< 0.0001' : res.p.toFixed(4)}</strong>
+    <span>Split: ${(100 - pctT).toFixed(2)}% Control vs ${pctT.toFixed(2)}% Treatment</span>
+    <div style="margin-top:8px;"><span class="badge-verdict ${res.srm ? 'badge-hold' : 'badge-ship'}">${res.srm ? 'SRM DETECTED — STOP & DEBUG' : 'HEALTHY 50/50 SPLIT'}</span></div>`;
+  renderGuardrails();
+}
+['grLat', 'grCrash', 'grLiftNeg'].forEach((id) => document.getElementById(id).addEventListener('change', renderGuardrails));
+['srmC', 'srmT'].forEach((id) => document.getElementById(id).addEventListener('input', renderSrm));
+
+// --- 3. CUPED Variance Reduction ---
+function renderCuped() {
+  const rho = Number(document.getElementById('cupRho').value);
+  document.getElementById('cupRhoVal').textContent = rho.toFixed(2);
+  const redPct = rho * rho * 100;
+  const sdNew = Math.sqrt(Math.max(0.05, 1 - rho * rho));
+  const mapX = (x) => 200 + x * 46;
+  const mapY = (d) => 136 - d * 120;
+  const rawPts = [], cupPts = [];
+  for (let i = -40; i <= 40; i++) {
+    const x = i / 10;
+    const dRaw = Math.exp(-0.5 * x * x) / Math.sqrt(2 * Math.PI);
+    const dCup = Math.exp(-0.5 * (x / sdNew) ** 2) / (sdNew * Math.sqrt(2 * Math.PI));
+    rawPts.push(`${mapX(x).toFixed(1)},${Math.max(12, mapY(dRaw)).toFixed(1)}`);
+    cupPts.push(`${mapX(x).toFixed(1)},${Math.max(12, mapY(dCup)).toFixed(1)}`);
+  }
+  document.getElementById('cupSvg').innerHTML = `
+  <svg viewBox="0 0 400 156">
+    <line x1="20" y1="136" x2="380" y2="136" stroke="var(--border)"/>
+    <polyline points="${rawPts.join(' ')}" fill="none" stroke="#94a3b8" stroke-width="2" stroke-dasharray="4,3"/>
+    <polyline points="${cupPts.join(' ')}" fill="none" stroke="#34d399" stroke-width="2.6"/>
+    <text x="24" y="20" fill="#94a3b8" font-size="10" font-weight="700">-- Raw Y (Wide Noise)</text>
+    <text x="165" y="20" fill="#34d399" font-size="10" font-weight="700">— CUPED Y_adj (Narrower!)</text>
+  </svg>`;
+  document.getElementById('cupCards').innerHTML = [
+    ['card ok-card', 'Variance Reduction (ρ²)', `<strong>${redPct.toFixed(1)}% smaller</strong> variance`],
+    ['card why-card', 'Sample Size Saved', `Need <strong>${redPct.toFixed(0)}% fewer users</strong> for same power!`],
+    ['card', 'Speed Multiplier', `Runs <strong>${(1 / Math.max(0.1, 1 - rho * rho)).toFixed(2)}× faster</strong>`],
+  ].map(([cls, k, v]) => `<div class="${cls}"><strong>${k}</strong><span>${v}</span></div>`).join('');
+}
+document.getElementById('cupRho').addEventListener('input', renderCuped);
+
+// --- 4. Difference-in-Differences (DiD) ---
+let didMode = 'parallel';
+function renderDid() {
+  document.getElementById('didTabs').innerHTML = [['parallel', 'Parallel Trends Hold ✓'], ['violated', 'Trend Violated ⚠']].map(([id, l]) => `<button type="button" class="seg-btn ${id === didMode ? 'active' : ''}" data-id="${id}">${l}</button>`).join('');
+  document.getElementById('didTabs').querySelectorAll('.seg-btn').forEach((b) => b.addEventListener('click', () => { didMode = b.dataset.id; renderDid(); }));
+  const cPre = 90, cPost = 98, tPre = didMode === 'parallel' ? 100 : 104, tPost = 118;
+  const cfPost = tPre + (cPost - cPre);
+  const tau = (tPost - tPre) - (cPost - cPre);
+  const mapY = (v) => 144 - (v - 82) * 3.1;
+  document.getElementById('didSvg').innerHTML = `
+  <svg viewBox="0 0 400 162">
+    <line x1="205" y1="18" x2="205" y2="144" stroke="var(--warn)" stroke-dasharray="4,3"/>
+    <text x="205" y="14" text-anchor="middle" fill="var(--warn)" font-size="9.5" font-weight="700">Launch</text>
+    <line x1="70" y1="${mapY(cPre)}" x2="330" y2="${mapY(cPost)}" stroke="#38bdf8" stroke-width="2.6"/>
+    <line x1="70" y1="${mapY(tPre)}" x2="330" y2="${mapY(cfPost)}" stroke="#94a3b8" stroke-width="2" stroke-dasharray="5,4"/>
+    <line x1="70" y1="${mapY(tPre)}" x2="330" y2="${mapY(tPost)}" stroke="#34d399" stroke-width="2.8"/>
+    <line x1="336" y1="${mapY(cfPost)}" x2="336" y2="${mapY(tPost)}" stroke="#fb923c" stroke-width="3"/>
+    <text x="344" y="${(mapY(cfPost) + mapY(tPost)) / 2 + 4}" fill="#fb923c" font-size="10.5" font-weight="700">τ=+${tau}</text>
+    <text x="70" y="156" text-anchor="middle" fill="var(--muted)" font-size="9.5">Pre-Period</text>
+    <text x="330" y="156" text-anchor="middle" fill="var(--muted)" font-size="9.5">Post-Period</text>
+  </svg>`;
+  document.getElementById('didMeta').innerHTML = `<strong>DiD = (${tPost} − ${tPre}) − (${cPost} − ${cPre}) = +${tau.toFixed(1)}</strong> · ${didMode === 'parallel' ? 'Valid causal estimate (same pre-slope).' : '<strong style="color:var(--warn)">Warning:</strong> Pre-trends differed, so estimate mixes real lift + bias!'}`;
+}
+
+// --- 5. Propensity Score Matching (PSM) ---
+let psmMode = 'matched';
+function renderPsm() {
+  document.getElementById('psmTabs').innerHTML = [['naive', 'Naive (Biased)'], ['matched', 'Matched PSM ✓']].map(([id, l]) => `<button type="button" class="seg-btn ${id === psmMode ? 'active' : ''}" data-id="${id}">${l}</button>`).join('');
+  document.getElementById('psmTabs').querySelectorAll('.seg-btn').forEach((b) => b.addEventListener('click', () => { psmMode = b.dataset.id; renderPsm(); }));
+  const treatedX = [250, 290, 320, 345];
+  const ctrlX = psmMode === 'naive' ? [60, 95, 130, 170, 245, 288, 316, 342] : [245, 288, 316, 342];
+  const tDots = treatedX.map((x) => `<circle cx="${x}" cy="58" r="8" fill="#34d399"/>`).join('');
+  const cDots = ctrlX.map((x) => `<circle cx="${x}" cy="106" r="8" fill="#38bdf8" opacity="${psmMode === 'naive' && x < 200 ? '0.45' : '1'}"/>`).join('');
+  const links = psmMode === 'matched' ? treatedX.map((x, i) => `<line x1="${x}" y1="66" x2="${ctrlX[i]}" y2="98" stroke="#fb923c" stroke-width="2" stroke-dasharray="3,2"/>`).join('') : '';
+  document.getElementById('psmSvg').innerHTML = `
+  <svg viewBox="0 0 400 156">
+    <line x1="30" y1="132" x2="370" y2="132" stroke="var(--border)"/>
+    <text x="16" y="62" fill="#34d399" font-size="9.5" font-weight="700">Treated</text>
+    <text x="16" y="110" fill="#38bdf8" font-size="9.5" font-weight="700">Control</text>
+    ${links}${tDots}${cDots}
+    <text x="200" y="148" text-anchor="middle" fill="var(--muted)" font-size="9.5">Propensity Score P(Treated | X) → (Low 0.1 to High 0.9)</text>
+  </svg>`;
+  document.getElementById('psmMeta').innerHTML = psmMode === 'naive'
+    ? '<strong style="color:var(--warn)">Naive Difference = +$48 (BIASED!)</strong> — compares eager power users against low-propensity casual users.'
+    : '<strong style="color:var(--accent-2)">Matched ATT = +$9 (Clean!)</strong> — compares look-alike Treated &amp; Control users with SMD &lt; 0.10.';
+}
+
+// --- 6. Guides & Python Source Grid ---
+const BASE = 'https://github.com/amirthaganeshp/experimentation-causal-inference-lab/tree/main';
+document.getElementById('modGrid').innerHTML = [
+  ['01_ab_testing_and_power ↗', 'Hypotheses, MDE, sample size formula, SRM & peeking problem', `${BASE}/01_ab_testing_and_power`],
+  ['02_metrics_guardrails_and_cuped ↗', 'North Star vs guardrails, Ship/Hold rules & CUPED derivation', `${BASE}/02_metrics_guardrails_and_cuped`],
+  ['03_quasi_experiments_did_and_psm ↗', 'DiD parallel trends, Propensity Score Matching & method picker', `${BASE}/03_quasi_experiments_did_and_psm`],
+  ['src/exp_lab/core.py ↗', 'Pure-Python functions for sample size, SRM, CUPED, DiD & PSM', `${BASE}/src/exp_lab`],
+].map(([n, d, url]) => `<a class="card" href="${url}" target="_blank" rel="noopener"><strong>${n}</strong><span>${d}</span></a>`).join('');
+
+renderMethods();
+renderPower();
+renderSrm();
+renderCuped();
+renderDid();
+renderPsm();
